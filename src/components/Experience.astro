@@ -1,41 +1,5 @@
 ---
-const experiences = [
-  {
-    period: "Oct 2026",
-    role: "AI Engineer For Developers Associate",
-    company: "Datacamp",
-    description:
-      "Formación especializada en Inteligencia Artificial, enfocada en el desarrollo y aplicación de soluciones basadas en IA. Durante el programa he adquirido conocimientos y habilidades prácticas en el uso de modelos de lenguaje, herramientas de inteligencia artificial y desarrollo de aplicaciones inteligentes, aplicando estos conocimientos a casos prácticos y proyectos reales.",
-  },
-  {
-    period: "Mar 2026 — Jun 2026",
-    role: "Prácticas FCT - Programador",
-    company: "Whitebrand (500 horas)",
-    description:
-      "Desarrollo frontend y backend de aplicaciones web con HTML, CSS, JavaScript y PHP, incluyendo la personalización de temas y plugins en WordPress. Creación y mantenimiento de módulos personalizados para PrestaShop en PHP. Mantenimiento y soporte de código en producción.",
-  },
-  {
-    period: "2024 — 2026",
-    role: "CFGS — Desarrollo de Aplicaciones Multiplataforma",
-    company: "La Salle Santo Ángel, Zaragoza",
-    description:
-      "Formación especializada en desarrollo de aplicaciones multiplataforma, bases de datos (SQL), programación orientada a objetos (Java), interfaces y desarrollo web (PHP, HTML, CSS, JavaScript).",
-  },
-  {
-    period: "Mar 2024 — Jun 2024",
-    role: "Prácticas FCT - Soporte Técnico",
-    company: "Acer (410 horas)",
-    description:
-      "Diagnóstico y resolución de incidencias tanto de hardware como de software. Soporte técnico directo a usuarios y mantenimiento correctivo y preventivo de equipos informáticos.",
-  },
-  {
-    period: "2022 — 2024",
-    role: "CFGM — Sistemas Microinformáticos y Redes",
-    company: "Salesianos, Zaragoza",
-    description:
-      "Montaje y mantenimiento de equipos, instalación y configuración de sistemas operativos, redes locales, servicios en red y seguridad informática.",
-  },
-];
+import { timeline as experiences } from "../data/portfolio";
 ---
 
 <section class="experience" id="experience">
@@ -57,7 +21,10 @@ const experiences = [
 
             <div class="timeline-content">
               <div class="timeline-meta">
-                <span class="timeline-period">{exp.period}</span>
+                <span class={`timeline-period${exp.current ? " timeline-period-current" : ""}`}>
+                  {exp.current && <span class="current-dot" />}
+                  {exp.period}
+                </span>
                 <span class="timeline-company">{exp.company}</span>
               </div>
               <h3 class="timeline-role">{exp.role}</h3>
@@ -198,6 +165,31 @@ const experiences = [
     text-transform: uppercase;
     color: var(--text-muted);
     font-weight: 400;
+  }
+
+  .timeline-period-current {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #4ade80;
+  }
+
+  .current-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #4ade80;
+    animation: current-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes current-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.5);
+    }
+    50% {
+      box-shadow: 0 0 0 6px rgba(74, 222, 128, 0);
+    }
   }
 
   .timeline-company {

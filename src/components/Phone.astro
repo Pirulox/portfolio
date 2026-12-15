@@ -1,0 +1,659 @@
+---
+// Hotspot sobre el iPhone del escritorio + chat estilo iMessage con el asistente de Izan.
+const suggestions = [
+  "¿Qué estás estudiando ahora?",
+  "¿Qué tecnologías usas?",
+  "Cuéntame sobre tus proyectos",
+  "¿Cómo puedo contactarte?",
+];
+---
+
+<button class="phone-hotspot" id="phone-hotspot" aria-label="Abrir el móvil">
+  <span>+</span>
+</button>
+
+<div class="phone-layer" id="phone-layer" hidden>
+  <div class="phone-backdrop" id="phone-backdrop"></div>
+  <div class="phone-fit" id="phone-fit">
+    <div class="phone-stage" id="phone-stage">
+      <div class="phone" role="dialog" aria-label="Chat con el asistente de Izan">
+        <div class="ph-screen">
+          <div class="ph-status">
+            <time id="ph-time">20:04</time>
+            <span class="ph-island" aria-hidden="true"></span>
+            <span class="ph-status-r" aria-hidden="true">
+              <svg viewBox="0 0 20 12"><path fill="currentColor" d="M1 8h3v3H1zM6 6h3v5H6zM11 3.500h3V11h-3zM16 1h3v10h-3z"></path></svg>
+              <svg viewBox="0 0 24 24"><path d="M2 9a14 14 0 0 1 20 0M5.500 12.500a9 9 0 0 1 13 0M9 16a4 4 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"></path><circle cx="12" cy="19.500" r="1.700" fill="currentColor"></circle></svg>
+              <svg class="ph-batt" viewBox="0 0 28 14"><rect x="1" y="1" width="22" height="12" rx="3.500" fill="none" stroke="currentColor" stroke-width="1.500" opacity=".5"></rect><rect x="3" y="3" width="15" height="8" rx="2" fill="currentColor"></rect><rect x="24.500" y="4.500" width="2.500" height="5" rx="1.200" fill="currentColor" opacity=".5"></rect></svg>
+            </span>
+          </div>
+
+          <header class="ph-nav">
+            <button class="ph-back" id="phone-back" aria-label="Volver al escritorio">
+              <svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              <span>Escritorio</span>
+            </button>
+            <div class="ph-contact">
+              <span class="ph-avatar">IR</span>
+              <b>Izan</b>
+              <small>Asistente IA · iMessage</small>
+            </div>
+            <span class="ph-video" aria-hidden="true">
+              <svg viewBox="0 0 28 18"><rect x="1" y="2" width="17" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="2.200"></rect><path d="m19 7.500 7-3.500v10l-7-3.500z" fill="currentColor"></path></svg>
+            </span>
+          </header>
+
+          <div class="ph-thread" id="chat-thread" aria-live="polite">
+            <div class="ph-stamp" id="ph-stamp">Hoy 20:04</div>
+          </div>
+
+          <div class="ph-chips" id="chat-chips">
+            {suggestions.map((s) => <button type="button" class="ph-chip">{s}</button>)}
+          </div>
+
+          <form class="ph-composer" id="chat-form" autocomplete="off">
+            <span class="ph-plus" aria-hidden="true">+</span>
+            <input id="chat-input" type="text" placeholder="iMessage" maxlength="400" aria-label="Escribe un mensaje" enterkeyhint="send" />
+            <button class="ph-send" id="chat-send" type="submit" aria-label="Enviar" disabled>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.500 7.500 8 3l4.500 4.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </button>
+          </form>
+          <div class="ph-home" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { gsap } from "gsap";
+
+  const PHONE_W = 372;
+  const PHONE_H = 781;
+
+  const hotspot = document.getElementById("phone-hotspot")!;
+  const layer = document.getElementById("phone-layer")!;
+  const backdrop = document.getElementById("phone-backdrop")!;
+  const fit = document.getElementById("phone-fit")!;
+  const stage = document.getElementById("phone-stage")!;
+  const back = document.getElementById("phone-back")!;
+  const thread = document.getElementById("chat-thread")!;
+  const chips = document.getElementById("chat-chips")!;
+  const form = document.getElementById("chat-form") as HTMLFormElement;
+  const input = document.getElementById("chat-input") as HTMLInputElement;
+  const sendBtn = document.getElementById("chat-send") as HTMLButtonElement;
+  const timeEl = document.getElementById("ph-time")!;
+  const stampEl = document.getElementById("ph-stamp")!;
+
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const history: { role: "user" | "assistant"; content: string }[] = [];
+  let open = false;
+  let busy = false;
+  let started = false;
+
+  const hhmm = () => new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+
+  function fitPhone() {
+    const s = Math.min((window.innerHeight - 24) / PHONE_H, (window.innerWidth - 16) / PHONE_W, 1.2);
+    fit.style.transform = `scale(${s})`;
+    return s;
+  }
+  window.addEventListener("resize", () => open && fitPhone());
+
+  function scrollDown() {
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  function addMsg(role: "user" | "assistant", text: string) {
+    thread.querySelector(".ph-delivered")?.remove();
+    const last = thread.querySelector(".ph-msg:last-of-type");
+    if (last && last.classList.contains(role)) last.classList.remove("last");
+    const el = document.createElement("div");
+    el.className = `ph-msg ${role} last`;
+    el.textContent = text;
+    thread.append(el);
+    if (role === "user") {
+      const d = document.createElement("div");
+      d.className = "ph-delivered";
+      d.textContent = "Entregado";
+      thread.append(d);
+    }
+    scrollDown();
+    return el;
+  }
+
+  function showTyping() {
+    const el = document.createElement("div");
+    el.className = "ph-msg assistant last ph-typing";
+    el.setAttribute("aria-label", "Escribiendo…");
+    el.innerHTML = "<i></i><i></i><i></i>";
+    thread.append(el);
+    scrollDown();
+    return el;
+  }
+
+  function setBusy(b: boolean) {
+    busy = b;
+    input.disabled = b;
+    sendBtn.disabled = b || !input.value.trim();
+    chips.classList.toggle("is-hidden", b || history.length > 0);
+  }
+
+  async function send(text: string) {
+    text = text.trim();
+    if (!text || busy) return;
+    input.value = "";
+    addMsg("user", text);
+    history.push({ role: "user", content: text });
+    setBusy(true);
+    const typing = showTyping();
+
+    let reply = "";
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: history.slice(-10) }),
+        signal: ctrl.signal,
+      });
+      clearTimeout(timer);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.reply) reply = data.reply;
+      else if (res.status === 429) reply = "Voy un poco desbordado 😅 Espera unos segundos y vuelve a escribirme.";
+      else if (res.status === 503) reply = "Todavía me están configurando. Mientras tanto puedes escribir a Izan por correo.";
+    } catch {
+      /* se usa el mensaje genérico */
+    }
+    if (!reply) reply = "Ahora mismo no puedo responder. Prueba de nuevo en un rato o escribe a Izan por correo.";
+
+    typing.remove();
+    history.push({ role: "assistant", content: reply });
+    thread.querySelector(".ph-delivered")?.remove();
+    addMsg("assistant", reply);
+    setBusy(false);
+    if (open) input.focus({ preventScroll: true });
+  }
+
+  function start() {
+    if (started) return;
+    started = true;
+    addMsg("assistant", "¡Hola! 👋 Soy el asistente virtual de Izan.");
+    addMsg("assistant", "Pregúntame por su trayectoria, sus proyectos o lo que está estudiando ahora mismo.");
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    send(input.value);
+  });
+  input.addEventListener("input", () => (sendBtn.disabled = busy || !input.value.trim()));
+  chips.querySelectorAll<HTMLButtonElement>(".ph-chip").forEach((c) =>
+    c.addEventListener("click", () => send(c.textContent ?? "")),
+  );
+
+  // --- Abrir / cerrar con animación desde el iPhone de la foto ---
+  function phoneRect() {
+    const scene = document.getElementById("desk-scene")!.getBoundingClientRect();
+    return {
+      cx: scene.left + scene.width * 0.484,
+      cy: scene.top + scene.height * 0.868,
+      h: scene.height * 0.17,
+    };
+  }
+
+  function setOpen(next: boolean) {
+    if (next === open) return;
+    open = next;
+
+    if (open) {
+      timeEl.textContent = hhmm();
+      stampEl.textContent = `Hoy ${hhmm()}`;
+      layer.hidden = false;
+      const s = fitPhone();
+      start();
+      document.documentElement.classList.add("desk-lock");
+      const from = phoneRect();
+      const dx = from.cx - window.innerWidth / 2;
+      const dy = from.cy - window.innerHeight / 2;
+      const s0 = from.h / (PHONE_H * s);
+      scrollDown();
+      if (reduce) {
+        gsap.set(backdrop, { opacity: 1 });
+        gsap.set(stage, { opacity: 1 });
+      } else {
+        gsap.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.5 });
+        gsap.fromTo(
+          stage,
+          { x: dx, y: dy, scale: s0, opacity: 0, rotate: 8 },
+          { x: 0, y: 0, scale: 1, opacity: 1, rotate: 0, duration: 0.8, ease: "power3.out" },
+        );
+      }
+      input.focus({ preventScroll: true });
+    } else {
+      const done = () => {
+        layer.hidden = true;
+        document.documentElement.classList.remove("desk-lock");
+        gsap.set([backdrop, stage], { clearProps: "all" });
+        hotspot.focus({ preventScroll: true });
+      };
+      if (reduce) return done();
+      const from = phoneRect();
+      const s = fitPhone();
+      gsap.to(backdrop, { opacity: 0, duration: 0.4 });
+      gsap.to(stage, {
+        x: from.cx - window.innerWidth / 2,
+        y: from.cy - window.innerHeight / 2,
+        scale: from.h / (PHONE_H * s),
+        opacity: 0,
+        rotate: 8,
+        duration: 0.55,
+        ease: "power3.in",
+        onComplete: done,
+      });
+    }
+  }
+
+  hotspot.addEventListener("click", () => setOpen(true));
+  back.addEventListener("click", () => setOpen(false));
+  backdrop.addEventListener("click", () => setOpen(false));
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && open) setOpen(false);
+  });
+</script>
+
+<style>
+  .phone-hotspot {
+    position: absolute;
+    left: 48.4%;
+    top: 86.8%;
+    transform: translate(-50%, -50%);
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.92);
+    color: #0c0721 !important;
+    font-size: 1.4rem;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    z-index: 3;
+    box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.6);
+    animation: phone-pulse 2.2s ease-out infinite;
+  }
+  .phone-hotspot::after {
+    content: "Abrir móvil";
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 0.6875rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #fff;
+    background: rgba(12, 7, 33, 0.85);
+    border: 1px solid var(--text-muted);
+    padding: 0.3rem 0.6rem;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-fast);
+  }
+  .phone-hotspot:hover::after,
+  .phone-hotspot:focus-visible::after {
+    opacity: 1;
+  }
+  @keyframes phone-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.6); }
+    100% { box-shadow: 0 0 0 16px rgba(0, 240, 255, 0); }
+  }
+
+  /* ===== Capa del móvil ===== */
+  .phone-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 100001;
+    display: grid;
+    place-items: center;
+  }
+  .phone-layer[hidden] {
+    display: none;
+  }
+  .phone-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(6, 3, 18, 0.82);
+    backdrop-filter: blur(6px);
+  }
+  .phone-fit {
+    position: relative;
+    width: 372px;
+    height: 781px;
+    flex: none;
+  }
+  .phone-stage {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Marco del iPhone */
+  .phone {
+    width: 372px;
+    height: 781px;
+    padding: 11px;
+    border-radius: 64px;
+    background: linear-gradient(145deg, #3a3a40, #0b0b0d 60%);
+    box-shadow:
+      0 0 0 2px #9a9aa2,
+      0 0 0 5px #1a1a1d,
+      0 30px 80px rgba(0, 0, 0, 0.65),
+      0 0 60px rgba(255, 0, 127, 0.2);
+  }
+  .ph-screen {
+    position: relative;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    border-radius: 53px;
+    overflow: hidden;
+    background: #fff;
+    color: #000;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+    user-select: text;
+  }
+
+  .ph-status {
+    flex: none;
+    position: relative;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 30px 0 34px;
+    font-size: 17px;
+    font-weight: 600;
+    background: #f7f7f7;
+  }
+  .ph-island {
+    position: absolute;
+    left: 50%;
+    top: 11px;
+    width: 118px;
+    height: 34px;
+    transform: translateX(-50%);
+    border-radius: 20px;
+    background: #000;
+  }
+  .ph-status-r {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ph-status-r svg {
+    height: 12px;
+    width: auto;
+  }
+  .ph-status-r svg:nth-child(2) {
+    height: 16px;
+  }
+  .ph-batt {
+    height: 13px !important;
+  }
+
+  .ph-nav {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 14px 8px;
+    background: #f7f7f7;
+    border-bottom: 1px solid #d9d9dc;
+  }
+  .ph-back {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 92px;
+    font-size: 17px;
+    color: #0a84ff !important;
+    cursor: pointer;
+  }
+  .ph-back svg {
+    width: 11px;
+    height: 18px;
+  }
+  .ph-contact {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.25;
+  }
+  .ph-avatar {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    margin-bottom: 2px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #ff007f, #7c3aed);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .ph-contact b {
+    font-size: 13px;
+  }
+  .ph-contact small {
+    font-size: 11px;
+    color: #8a8a8e;
+  }
+  .ph-video {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-left: 56px;
+    border-radius: 50%;
+    background: #dbeafe;
+    color: #0a84ff;
+  }
+  .ph-video svg {
+    width: 20px;
+    height: auto;
+  }
+
+  .ph-thread {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 14px 8px;
+    background: #fff;
+    scrollbar-width: none;
+  }
+  .ph-thread::-webkit-scrollbar {
+    display: none;
+  }
+  .ph-stamp {
+    align-self: center;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #8a8a8e;
+  }
+  .ph-chips {
+    flex: none;
+    display: flex;
+    gap: 8px;
+    padding: 6px 14px 8px;
+    overflow-x: auto;
+    background: #fff;
+    scrollbar-width: none;
+  }
+  .ph-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .ph-chips.is-hidden {
+    display: none;
+  }
+  .ph-chip {
+    flex: none;
+    padding: 7px 13px;
+    border: 1px solid #0a84ff;
+    border-radius: 999px;
+    font-size: 14px;
+    color: #0a84ff !important;
+    background: #fff;
+    cursor: pointer;
+  }
+  .ph-chip:hover {
+    background: #eef5ff;
+  }
+
+  .ph-composer {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 12px 6px;
+    background: #f7f7f7;
+    border-top: 1px solid #d9d9dc;
+  }
+  .ph-plus {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #e3e3e6;
+    color: #3a3a3c;
+    font-size: 24px;
+    line-height: 1;
+  }
+  .ph-composer input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    padding: 0 48px 0 15px;
+    border: 1px solid #c9c9ce;
+    border-radius: 19px;
+    background: #fff;
+    font: inherit;
+    font-size: 17px;
+    color: #000;
+    outline: none;
+  }
+  .ph-composer input::placeholder {
+    color: #b3b3b8;
+  }
+  .ph-composer input:focus {
+    border-color: #0a84ff;
+  }
+  .ph-send {
+    position: absolute;
+    right: 19px;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #0a84ff;
+    color: #fff !important;
+    cursor: pointer;
+    transition: background var(--transition-fast);
+  }
+  .ph-send:disabled {
+    background: #dcdce0;
+    cursor: default;
+  }
+  .ph-send svg {
+    width: 15px;
+    height: 15px;
+  }
+  .ph-composer {
+    position: relative;
+  }
+  .ph-home {
+    flex: none;
+    height: 22px;
+    background: #f7f7f7;
+    position: relative;
+  }
+  .ph-home::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    width: 128px;
+    height: 5px;
+    transform: translateX(-50%);
+    border-radius: 3px;
+    background: #111;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .phone-hotspot,
+    .ph-typing i {
+      animation: none;
+    }
+  }
+</style>
+
+<style is:global>
+.ph-msg {
+  max-width: 78%;
+  padding: 9px 15px;
+  border-radius: 20px;
+  font-size: 17px;
+  line-height: 1.28;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ph-msg.assistant {
+  align-self: flex-start;
+  background: #e9e9eb;
+  color: #000;
+}
+.ph-msg.user {
+  align-self: flex-end;
+  background: #0a84ff;
+  color: #fff;
+}
+.ph-msg.assistant.last {
+  border-bottom-left-radius: 6px;
+  margin-bottom: 5px;
+}
+.ph-msg.user.last {
+  border-bottom-right-radius: 6px;
+  margin-bottom: 5px;
+}
+.ph-delivered {
+  align-self: flex-end;
+  margin: -2px 4px 4px 0;
+  font-size: 11.500px;
+  color: #8a8a8e;
+}
+.ph-typing {
+  display: flex;
+  gap: 5px;
+  padding: 13px 16px;
+}
+.ph-typing i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8a8a8e;
+  animation: ph-dot 1.2s ease-in-out infinite;
+}
+.ph-typing i:nth-child(2) { animation-delay: 0.15s; }
+.ph-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes ph-dot {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+</style>

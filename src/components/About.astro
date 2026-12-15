@@ -1,4 +1,5 @@
 ---
+import { about } from "../data/portfolio";
 ---
 
 <section class="about" id="about">
@@ -12,26 +13,16 @@
       </div>
 
       <div class="about-right">
-        <p class="about-text about-text-1">
-          Soy un desarrollador y programador junior con formación en Desarrollo de Aplicaciones Multiplataforma (DAM). Cuento con experiencia práctica en el desarrollo tanto frontend como backend de aplicaciones web, así como en soporte técnico y administración de sistemas.
-        </p>
-        <p class="about-text about-text-2">
-          Me enfoco en crear soluciones digitales integrales y funcionales, adaptándome a las necesidades del proyecto con tecnologías web modernas y bases de datos. Disfruto del aprendizaje continuo y de afrontar nuevos retos tecnológicos.
-        </p>
+        <p class="about-text about-text-1">{about.paragraphs[0]}</p>
+        <p class="about-text about-text-2">{about.paragraphs[1]}</p>
 
         <div class="about-details">
-          <div class="about-detail about-detail-item">
-            <span class="detail-label">Ubicación</span>
-            <span class="detail-value">Zaragoza, España</span>
-          </div>
-          <div class="about-detail about-detail-item">
-            <span class="detail-label">Enfoque</span>
-            <span class="detail-value">Web & Multiplataforma</span>
-          </div>
-          <div class="about-detail about-detail-item">
-            <span class="detail-label">Idiomas</span>
-            <span class="detail-value">Español (Nativo), Inglés (Básico)</span>
-          </div>
+          {about.details.map((d) => (
+            <div class="about-detail about-detail-item">
+              <span class="detail-label">{d.label}</span>
+              <span class="detail-value">{d.value}</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>
