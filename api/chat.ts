@@ -1,6 +1,6 @@
 // Función serverless para Vercel: POST /api/chat. Si despliegas en otro hosting, reutiliza
 // handleChat() de src/server/chat-handler.ts con el formato de función que pida ese hosting.
-import { handleChat } from "../src/server/chat-handler";
+import { handleChat } from "../src/server/chat-handler.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {

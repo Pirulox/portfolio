@@ -8,7 +8,7 @@ import {
   EMAIL,
   GITHUB_URL,
   LINKEDIN_URL,
-} from "../data/portfolio";
+} from "../data/portfolio.js";
 
 type Msg = { role: "user" | "assistant"; content: string };
 type Env = Record<string, string | undefined>;
