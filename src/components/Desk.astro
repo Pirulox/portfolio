@@ -27,11 +27,6 @@ const folders = [
 ---
 
 <section class="desk" id="desk">
-  <div class="container desk-head">
-    <span class="section-number">Mi escritorio</span>
-    <p class="desk-hint">Haz clic en el portátil para abrirlo</p>
-  </div>
-
   <div class="desk-scroller" id="desk-scroller">
     <div class="desk-scene" id="desk-scene">
       <img
@@ -148,7 +143,7 @@ const folders = [
                 <path d="M2 9a14 14 0 0 1 20 0M5.5 12.5a9 9 0 0 1 13 0M9 16a4 4 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
                 <circle cx="12" cy="19.5" r="1.6" fill="currentColor"></circle>
               </svg>
-              <svg class="mb-ico mb-batt" viewBox="0 0 28 14" aria-hidden="true">
+              <svg class="mb-ico mb-batt" viewBox="-1 -1 30 16" aria-hidden="true">
                 <rect x="1" y="1" width="22" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.6"></rect>
                 <rect x="3.2" y="3.2" width="15" height="7.6" rx="1.8" fill="currentColor"></rect>
                 <rect x="24.5" y="4.5" width="2.5" height="5" rx="1.2" fill="currentColor"></rect>
@@ -459,17 +454,17 @@ const folders = [
 
           <!-- Dock -->
           <div class="dock">
-            <button class="ic ic-finder" data-open="about" aria-label="Finder: Sobre mí"></button>
-            <i class="ic ic-safari dock-extra" aria-hidden="true"></i>
-            <button class="ic ic-chrome" data-open="browser" aria-label="Abrir el navegador"></button>
-            <i class="ic ic-messages dock-extra" aria-hidden="true"></i>
-            <button class="ic ic-mail" data-open="contacto" aria-label="Correo: Contacto"></button>
-            <i class="ic ic-notes dock-extra" aria-hidden="true"></i>
-            <i class="ic ic-photos dock-extra" aria-hidden="true"></i>
-            <i class="ic ic-music dock-extra" aria-hidden="true"></i>
-            <i class="ic ic-settings dock-extra" aria-hidden="true"></i>
+            <span class="dock-item" data-label="Finder"><button class="ic ic-finder" data-open="about" aria-label="Finder: Sobre mí"></button></span>
+            <span class="dock-item dock-extra" data-label="Safari"><i class="ic ic-safari" aria-hidden="true"></i></span>
+            <span class="dock-item" data-label="Navegador"><button class="ic ic-chrome" data-open="browser" aria-label="Abrir el navegador"></button></span>
+            <span class="dock-item dock-extra" data-label="Mensajes"><i class="ic ic-messages" aria-hidden="true"></i></span>
+            <span class="dock-item" data-label="Correo"><button class="ic ic-mail" data-open="contacto" aria-label="Correo: Contacto"></button></span>
+            <span class="dock-item dock-extra" data-label="Notas"><i class="ic ic-notes" aria-hidden="true"></i></span>
+            <span class="dock-item dock-extra" data-label="Fotos"><i class="ic ic-photos" aria-hidden="true"></i></span>
+            <span class="dock-item dock-extra" data-label="Música"><i class="ic ic-music" aria-hidden="true"></i></span>
+            <span class="dock-item dock-extra" data-label="Ajustes"><i class="ic ic-settings" aria-hidden="true"></i></span>
             <span class="dock-sep" aria-hidden="true"></span>
-            <i class="ic ic-trash" aria-hidden="true"></i>
+            <span class="dock-item" data-label="Papelera"><i class="ic ic-trash" aria-hidden="true"></i></span>
           </div>
         </div>
       </div>
@@ -480,7 +475,8 @@ const folders = [
 <script>
   import { gsap } from "gsap";
   import { Flip } from "gsap/Flip";
-  gsap.registerPlugin(Flip);
+  import { ScrollTrigger } from "gsap/ScrollTrigger";
+  gsap.registerPlugin(Flip, ScrollTrigger);
 
   const scroller = document.getElementById("desk-scroller");
   const screen = document.getElementById("laptop-screen")!;
@@ -494,10 +490,42 @@ const folders = [
 
   // En pantallas estrechas la escena es más ancha que la ventana: centrarla en el portátil.
   const centerScene = () => {
-    if (scroller) scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2;
+    // offsetWidth ignora el scale del zoom (scrollWidth no), así no se descentra
+    const sc = document.getElementById("desk-scene");
+    if (scroller && sc) scroller.scrollLeft = Math.max(0, (sc.offsetWidth - scroller.clientWidth) / 2);
   };
   centerScene();
   window.addEventListener("load", centerScene);
+
+  // --- Zoom de entrada: se empieza muy cerca del portátil y, al hacer scroll, se aleja hasta ver el escritorio ---
+  const deskSection = document.getElementById("desk");
+  const scene = document.getElementById("desk-scene");
+  let zoomDone = false;
+  const noMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (deskSection && scene && !noMotion) {
+    gsap.set(scene, { scale: 3.2, transformOrigin: "48.6% 41%", force3D: true });
+    scene.classList.add("is-zooming");
+
+    gsap
+      .timeline({
+        scrollTrigger: {
+          trigger: deskSection,
+          start: "top top",
+          end: "+=70%",
+          pin: true,
+          scrub: 0.3,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            zoomDone = self.progress > 0.98;
+            scene.classList.toggle("is-zooming", !zoomDone);
+          },
+        },
+      })
+      .to(scene, { scale: 1, ease: "power2.inOut", duration: 1 }, 0);
+  } else {
+    zoomDone = true;
+  }
 
   // Reloj de la barra de menús
   const tick = () => {
@@ -557,19 +585,41 @@ const folders = [
     const bar = w.querySelector<HTMLElement>(".titlebar, .tabstrip");
     bar?.addEventListener("pointerdown", (e) => {
       if ((e.target as HTMLElement).closest("button, a")) return;
+      // Con el zoom de cámara el escritorio del sistema está escalado: los píxeles del ratón
+      // (pantalla) y los de left/top (diseño) no coinciden, hay que convertirlos con este factor.
       const r = w.getBoundingClientRect();
       const o = os.getBoundingClientRect();
-      const dx = e.clientX - r.left;
-      const dy = e.clientY - r.top;
+      const k = o.width / os.offsetWidth || 1;
+      const dx = (e.clientX - r.left) / k;
+      const dy = (e.clientY - r.top) / k;
+      const ww = w.offsetWidth;
       const minY = (os.querySelector(".menubar") as HTMLElement).offsetHeight;
       bar.setPointerCapture(e.pointerId);
+      // Posición de partida (en unidades del diseño)
+      const x0 = (r.left - o.left) / k;
+      const y0 = (r.top - o.top) / k;
+      let x = x0;
+      let y = y0;
+      let raf = 0;
+      // Se mueve con left/top (sin transform: cualquier transform o capa propia hace que el navegador
+      // dibuje el texto a otra escala y cambie de tamaño, sobre todo en ventanas con scroll). La posición
+      // se ajusta a píxeles enteros de pantalla para que el contenido no tiemble, y se aplica una vez por fotograma.
+      os.classList.add("is-dragging");
+      const paint = () => {
+        raf = 0;
+        w.style.left = `${Math.round(x * k) / k}px`;
+        w.style.top = `${Math.round(y * k) / k}px`;
+      };
       const move = (ev: PointerEvent) => {
-        const x = Math.min(Math.max(ev.clientX - dx - o.left, -r.width * 0.6), o.width - r.width * 0.4);
-        const y = Math.min(Math.max(ev.clientY - dy - o.top, minY), o.height - 40);
-        w.style.left = `${x}px`;
-        w.style.top = `${y}px`;
+        x = Math.min(Math.max((ev.clientX - o.left) / k - dx, -ww * 0.6), os.offsetWidth - ww * 0.4);
+        y = Math.min(Math.max((ev.clientY - o.top) / k - dy, minY), os.offsetHeight - bar.offsetHeight);
+        if (!raf) raf = requestAnimationFrame(paint);
       };
       const up = () => {
+        if (raf) cancelAnimationFrame(raf);
+        w.style.left = `${Math.round(x * k) / k}px`;
+        w.style.top = `${Math.round(y * k) / k}px`;
+        os.classList.remove("is-dragging");
         bar.removeEventListener("pointermove", move);
         bar.removeEventListener("pointerup", up);
         bar.removeEventListener("pointercancel", up);
@@ -588,18 +638,85 @@ const folders = [
   let open = false;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  let busy = false;
+
+  // Cámara: escala y desplaza la escena para que la pantalla del portátil llene la ventana
+  function cameraTarget() {
+    const sr = scene!.getBoundingClientRect();
+    const r = screen.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    return {
+      // min: la pantalla entera (barra de menús incluida) cabe en la ventana, sin pasarse de zoom
+      scale: Math.min(vw / r.width, vh / r.height),
+      x: vw / 2 - cx,
+      y: vh / 2 - cy,
+      transformOrigin: `${cx - sr.left}px ${cy - sr.top}px`,
+    };
+  }
+
+  function finishOpen(isOpen: boolean) {
+    screen.classList.toggle("is-open", isOpen);
+    os.toggleAttribute("inert", !isOpen);
+    document.documentElement.classList.toggle("desk-lock", isOpen);
+    (isOpen ? back : hotspot)?.focus({ preventScroll: true });
+  }
+
   function setOpen(next: boolean) {
-    if (next === open) return;
+    if (next === open || busy) return;
     open = next;
 
-    const state = Flip.getState(screen);
-    screen.classList.toggle("is-open", open);
-    os.toggleAttribute("inert", !open);
-    document.documentElement.classList.toggle("desk-lock", open);
-    if (!open) openWins().forEach(closeWin);
+    const camera = scene && !reduce && window.innerWidth > 860;
 
-    Flip.from(state, { duration: reduce ? 0 : 0.8, ease: "power3.inOut" });
-    (open ? back : hotspot)?.focus({ preventScroll: true });
+    if (!camera) {
+      // Alternativa (móvil / movimiento reducido): la pantalla se expande
+      if (open && scene) gsap.set(scene, { clearProps: "transform" });
+      const state = Flip.getState(screen);
+      finishOpen(open);
+      if (!open) openWins().forEach(closeWin);
+      Flip.from(state, { duration: reduce ? 0 : 0.8, ease: "power3.inOut" });
+      return;
+    }
+
+    busy = true;
+    if (open) {
+      // La cámara se acerca al portátil y, al llenar la ventana, se muestra el sistema a pantalla completa
+      document.documentElement.classList.add("desk-lock");
+      gsap.set(scene, { clearProps: "transform" });
+      const t = cameraTarget();
+      gsap.to(scene, {
+        ...t,
+        duration: 1.1,
+        ease: "power3.inOut",
+        onComplete: () => {
+          // La cámara se queda cerca del portátil: se interactúa desde ahí, sin pantalla completa
+          screen.classList.add("is-zoomed");
+          os.removeAttribute("inert");
+          back?.focus({ preventScroll: true });
+          busy = false;
+        },
+      });
+    } else {
+      // Se cierran las ventanas y la cámara se aleja hasta la vista completa
+      openWins().forEach(closeWin);
+      screen.classList.remove("is-zoomed");
+      os.setAttribute("inert", "");
+      gsap.to(scene, {
+        scale: 1,
+        x: 0,
+        y: 0,
+        duration: 1.1,
+        ease: "power3.inOut",
+        onComplete: () => {
+          gsap.set(scene, { clearProps: "transform" });
+          document.documentElement.classList.remove("desk-lock");
+          hotspot?.focus({ preventScroll: true });
+          busy = false;
+        },
+      });
+    }
   }
 
   hotspot?.addEventListener("click", () => setOpen(true));
@@ -675,19 +792,13 @@ const folders = [
 
 <style>
   .desk {
-    padding: var(--space-lg) 0 var(--space-xl);
-  }
-
-  .desk-head {
-    padding: 0 var(--space-md);
-    margin-bottom: var(--space-md);
-  }
-
-  .desk-hint {
-    color: var(--text-secondary);
-    font-weight: 300;
-    letter-spacing: 0.08em;
-    font-size: 0.9375rem;
+    position: relative;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
 
   .desk-scroller {
@@ -698,6 +809,13 @@ const folders = [
     display: none;
   }
 
+  /* En pantallas anchas la escena cabe entera: sin recorte propio, para que el zoom cubra toda la ventana (.desk ya recorta) */
+  @media (min-width: 861px) {
+    .desk-scroller {
+      overflow: visible;
+    }
+  }
+
   .desk-scene {
     position: relative;
     width: 100%;
@@ -705,6 +823,10 @@ const folders = [
     max-width: 1891px;
     margin: 0 auto;
     aspect-ratio: 1891 / 870;
+  }
+
+  .desk-scene.is-zooming {
+    pointer-events: none;
   }
 
   .desk-img {
@@ -799,7 +921,11 @@ const folders = [
   .screen-hit:hover {
     background: rgba(255, 255, 255, 0.07);
   }
-  .laptop-screen.is-open .screen-hit {
+  .laptop-screen.is-open .screen-hit,
+  .laptop-screen.is-zoomed .screen-hit {
+    display: none;
+  }
+  .desk-scene:has(.laptop-screen.is-zoomed) .desk-hotspot {
     display: none;
   }
 
@@ -872,7 +998,9 @@ const folders = [
     color: #fff;
   }
   .mb-batt {
-    height: calc(var(--u) * 0.8);
+    overflow: visible;
+    flex: none;
+    height: calc(var(--u) * 0.92);
   }
 
   .os-back {
@@ -900,7 +1028,8 @@ const folders = [
     color: #0c0721;
     transform: translateX(-2px);
   }
-  .laptop-screen.is-open .os-back {
+  .laptop-screen.is-open .os-back,
+  .laptop-screen.is-zoomed .os-back {
     display: grid;
   }
 
@@ -967,6 +1096,16 @@ const folders = [
   }
 
   /* Ventanas */
+  /* Mientras se arrastra una ventana nada más reacciona al ratón (hover, selección de texto...) */
+  .os.is-dragging {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .os.is-dragging *:not(.titlebar):not(.tabstrip) {
+    pointer-events: none;
+    user-select: none;
+  }
+
   .win {
     position: absolute;
     display: none;
@@ -1151,11 +1290,18 @@ const folders = [
     gap: calc(var(--u) * 0.6);
   }
   .w-chips span {
-    padding: calc(var(--u) * 0.35) calc(var(--u) * 0.9);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /* line-height 1 + padding simétrico: el texto queda centrado en la etiqueta */
+    line-height: 1;
+    padding: calc(var(--u) * 0.5) calc(var(--u) * 1);
     border-radius: 999px;
     font-size: calc(var(--u) * 0.85);
+    white-space: nowrap;
     background: rgba(255, 0, 127, 0.14);
-    border: 1px solid rgba(255, 0, 127, 0.4);
+    /* el borde se mide en la misma unidad que el resto: con el zoom, 1px fijo se veía grueso */
+    border: calc(var(--u) * 0.1) solid rgba(255, 0, 127, 0.45);
   }
   .w-skills {
     display: flex;
@@ -1609,6 +1755,42 @@ const folders = [
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     z-index: 950;
+  }
+  .dock-item {
+    position: relative;
+    display: block;
+    flex: none;
+  }
+  /* Etiqueta estilo macOS al pasar el ratón por un icono del dock */
+  .dock-item::after {
+    content: attr(data-label);
+    position: absolute;
+    bottom: calc(100% + var(--u) * 1.1);
+    left: 50%;
+    transform: translate(-50%, calc(var(--u) * 0.3));
+    padding: calc(var(--u) * 0.35) calc(var(--u) * 0.9);
+    border-radius: calc(var(--u) * 0.6);
+    background: rgba(60, 60, 64, 0.78);
+    backdrop-filter: blur(12px) saturate(1.6);
+    -webkit-backdrop-filter: blur(12px) saturate(1.6);
+    border: 0.5px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 calc(var(--u) * 0.3) calc(var(--u) * 1) rgba(0, 0, 0, 0.35);
+    color: #f5f5f7;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    font-size: calc(var(--u) * 1.05);
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    z-index: 1000;
+  }
+  .dock-item:hover::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    transition-delay: 0.08s;
   }
   .ic {
     position: relative;
